@@ -1835,7 +1835,7 @@ function renderAll(){
   else if(viewMode==='note'){layout.classList.add('kanban-mode');tp.style.display='none';renderNotesView();}
   else if(viewMode==='stat'){layout.classList.add('kanban-mode');tp.style.display='none';renderStatsView();}
   else if(viewMode==='supplies'){layout.classList.add('kanban-mode');tp.style.display='none';renderSuppliesView();}
-  else{const vw=roleTier()==='viewer';layout.classList.toggle('kanban-mode',vw);tp.style.display=(isMobileCal()||vw)?'none':'';renderCal();renderTodos();}
+  else{layout.classList.add('kanban-mode');tp.style.display='none';renderCal();}
 }
 function refreshBg(){if(viewMode==='record'){renderRecordView();return;}if(viewMode==='assign')assignRenderShell();else if(viewMode==='leave')renderLeaveView();else if(viewMode==='note')renderNotesView();else if(viewMode==='stat')renderStatsView();else if(viewMode==='supplies')renderSuppliesView();else{renderCal();renderTodos();}if(viewMode!=='supplies'&&viewMode!=='assign')renderProjectBar();}
 
