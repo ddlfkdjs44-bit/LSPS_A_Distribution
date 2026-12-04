@@ -95,6 +95,18 @@
   .proj-bar .projchip.on{background:var(--accent-tint);border-color:var(--accent);color:var(--accent-deep);}
   .proj-bar .projchip.on:hover{color:var(--accent-deep);}
   .proj-bar .lvchip.on{background:var(--accent-tint);border-color:var(--accent);color:var(--accent-deep);}
+  .proj-bar .lvchip.on{background:var(--accent-tint);border-color:var(--accent);color:var(--accent-deep);}
+  .proj-bar .hidmode,.proj-bar .lvchip,.proj-bar .hidclr{background:transparent;border-style:dashed;box-shadow:none;font-size:12px;color:var(--ink-soft);}
+  .proj-bar .hidmode{margin-left:8px;}
+  .proj-bar .hidmode.on{background:#fdecea;border-style:solid;}
+  .proj-bar .lvchip.on{border-style:solid;}
+  .chip.projchip.hid{opacity:.45;text-decoration:line-through;border-style:dashed;}
+  .proj-bar .hidmode.on{background:#fdecea;border-color:#e0483f;color:#b3261e;}
+  .proj-bar .hidmode.armed .projchip{cursor:crosshair;}
+    .proj-bar>.chip.hidmode,.proj-bar>.chip.hidclr,.proj-bar>.chip.lvchip{display:inline-flex !important;}
+    .proj-bar .hidmode{margin-left:0;}
+  c+=`<div class="chip hidmode ${hideMode?'on':''}" onclick="toggleHideMode()" title="켜고 프로젝트를 누르면 달력에서 숨겨요">${hideMode?'숨길 프로젝트 클릭 ▸ 완료':'프로젝트 숨기기'}</div>`;
+  if(hiddenProj.length)c+=`<div class="chip hidclr" onclick="clearHidden()" title="숨긴 프로젝트 모두 다시 표시">숨김 ${hiddenProj.length}개 해제</div>`;
   .proj-bar .projall.on{background:var(--ink);color:#fff;border-color:var(--ink);}
   .proj-bar .projall.on:hover{color:#fff;}
   .proj-bar .pcheck{font-size:11px;font-weight:800;color:var(--accent);display:inline-flex;margin-right:-1px;}
@@ -976,6 +988,18 @@
   @keyframes rotateHint{0%,100%{transform:rotate(0deg)}50%{transform:rotate(90deg)}}
   /* PWA: 노치/홈바 영역 침범 방지 */
   body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right);padding-bottom:env(safe-area-inset-bottom);}
+  /* ── 폰 가로 화면 다듬기: 상단 영역을 줄여 달력이 더 많이 보이게 ── */
+  @media (pointer:coarse) and (orientation:landscape){
+    .proj-bar{flex-wrap:nowrap;overflow-x:auto;gap:6px;padding:0 0 2px;scrollbar-width:none;}
+    .proj-bar::-webkit-scrollbar{display:none;}
+    .proj-bar .chip{flex:0 0 auto;padding:5px 11px;font-size:12px;min-height:30px;}
+    .proj-bar>.chip.hidmode,.proj-bar>.chip.hidclr,.proj-bar>.chip.lvchip{display:inline-flex !important;}
+    .proj-bar.hiding>.projchip.chip{display:inline-flex !important;}
+    .proj-bar .hidmode{margin-left:0;}
+    .topbar{margin:0 0 4px;}
+    .controls{margin:0 0 4px;}
+    .cal-head{padding:4px 8px;}
+  }
   @media (orientation:portrait) and (pointer:coarse){
     #app,#photo-lightbox{display:none !important;}
     .rotate-gate{display:flex;}
@@ -1770,10 +1794,16 @@ function projAllIds(){const ids=data.projects.map(p=>p.id);if(data.events.some(e
 const EV_KINDS=[{re:/FAT/i,lbl:'FAT',bg:'#ff7a59',fg:'#fff'},{re:/자체|완성검사/,lbl:'자체',bg:'#ffd54a',fg:'#333'},{re:/SAT/i,lbl:'SAT',bg:'#2fb6a3',fg:'#fff'}];
 function evKind(e){const t=e.title||'';return EV_KINDS.find(k=>k.re.test(t))||null;}
 function kbadgeHtml(e){const k=evKind(e);return k?`<span class="kbadge" style="background:${k.bg};color:${k.fg}">${k.lbl}</span>`:'';}
-let hideLeave=false;try{hideLeave=localStorage.getItem('lsps_hide_leave')==='1';}catch(_){}
+let hideLeave=false;try{hideLeave=localStorage.getItem('lsps_hide_leave_A')==='1';}catch(_){}
 function isLeaveEv(e){if(e.leave||e.leaveRequestId)return true;const p=e.projectId?data.projects.find(x=>x.id===e.projectId):null;return !!(p&&p.name==='휴가');}
-function toggleHideLeave(){hideLeave=!hideLeave;try{localStorage.setItem('lsps_hide_leave',hideLeave?'1':'0');}catch(_){}renderAll();}
-function passProj(e){if(hideLeave&&isLeaveEv(e))return false;if(projSel===null)return true;return projSel.includes(e.projectId||'__none');}
+function toggleHideLeave(){hideLeave=!hideLeave;try{localStorage.setItem('lsps_hide_leave_A',hideLeave?'1':'0');}catch(_){}renderAll();}
+let hiddenProj=[];try{hiddenProj=JSON.parse(localStorage.getItem('lsps_hidden_proj_A')||'[]');if(!Array.isArray(hiddenProj))hiddenProj=[];}catch(_){hiddenProj=[];}
+let hideMode=false;
+function saveHidden(){try{localStorage.setItem('lsps_hidden_proj_A',JSON.stringify(hiddenProj));}catch(_){}}
+function toggleHideMode(){hideMode=!hideMode;renderProjectBar();}
+function clearHidden(){hiddenProj=[];saveHidden();renderAll();}
+function toggleHidden(id){const i=hiddenProj.indexOf(id);if(i>=0)hiddenProj.splice(i,1);else hiddenProj.push(id);saveHidden();renderAll();}
+function passProj(e){if(hideLeave&&isLeaveEv(e))return false;if(hiddenProj.length&&hiddenProj.includes(e.projectId||'__none'))return false;if(projSel===null)return true;return projSel.includes(e.projectId||'__none');}
 
 function setView(v){
   const tier=roleTier();
@@ -1921,15 +1951,17 @@ function renderProjectBar(){
   const allOn=projSel===null;
   const activeP=data.projects.filter(p=>!p.archived);
   const archivedP=data.projects.filter(p=>p.archived);
-  const chipHtml=p=>{const on=projSel!==null&&projSel.includes(p.id);return `<div class="chip projchip ${on?'on':''} ${p.archived?'archived':''}" onclick="toggleProj('${p.id}')">${on?'<span class="pcheck">✓</span>':''}<span class="dot" style="background:${projColor(p.id)}"></span>${esc(p.name)}<span class="edit" onclick="event.stopPropagation();openProjEditor('${p.id}')" title="이름·색상 편집">✎</span></div>`;};
+  const chipHtml=p=>{const hid=hiddenProj.includes(p.id);const on=!hid&&projSel!==null&&projSel.includes(p.id);return `<div class="chip projchip ${on?'on':''} ${p.archived?'archived':''} ${hid?'hid':''}" onclick="${hideMode?`toggleHidden('${p.id}')`:`toggleProj('${p.id}')`}" title="${hid?'숨김 중':''}">${on?'<span class="pcheck">✓</span>':''}<span class="dot" style="background:${projColor(p.id)}"></span>${esc(p.name)}<span class="edit" onclick="event.stopPropagation();openProjEditor('${p.id}')" title="이름·색상 편집">✎</span></div>`;};
   let c=`<span class="lbl">프로젝트</span><div class="chip projall ${allOn?'on':''}" onclick="setAllProj()">전체</div>`;
   activeP.forEach(p=>{c+=chipHtml(p);});
   if(showArchivedProj)archivedP.forEach(p=>{c+=chipHtml(p);});
   if(data.events.some(e=>!e.projectId)){const on=projSel!==null&&projSel.includes('__none');c+=`<div class="chip projchip ${on?'on':''}" onclick="toggleProj('__none')">${on?'<span class="pcheck">✓</span>':''}<span class="dot" style="background:#999"></span>프로젝트 없음</div>`;}
   c+=`<div class="chip add" onclick="addProject()">+ 추가</div>`;
   if(archivedP.length)c+=`<div class="chip toggle-archived" onclick="toggleShowArchivedProj()">${showArchivedProj?'보관 숨기기':'보관됨 '+archivedP.length}</div>`;
+  c+=`<div class="chip hidmode ${hideMode?'on':''}" onclick="toggleHideMode()" title="켜고 프로젝트를 누르면 달력에서 숨겨요">${hideMode?'숨길 프로젝트 클릭 ▸ 완료':'프로젝트 숨기기'}</div>`;
+  if(hiddenProj.length)c+=`<div class="chip hidclr" onclick="clearHidden()" title="숨긴 프로젝트 모두 다시 표시">숨김 ${hiddenProj.length}개 해제</div>`;
   c+=`<div class="chip lvchip ${hideLeave?'on':''}" onclick="toggleHideLeave()" title="휴가 일정을 숨기고 봅니다">${hideLeave?'<span class="pcheck">✓</span>':''}휴가 제외</div>`;
-  document.getElementById('proj-bar').innerHTML=c;
+  const pb=document.getElementById('proj-bar');pb.innerHTML=c;pb.classList.toggle('hiding',hideMode);
 }
 function toggleShowArchivedProj(){showArchivedProj=!showArchivedProj;renderProjectBar();}
 function setAllProj(){projSel=null;renderAll();}
