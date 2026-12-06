@@ -1603,10 +1603,14 @@ function bkList(y,h){
     const d=dueOf(e);return d>=r[0]&&d<=r[1]&&d<TODAY_STR;
   }).sort((a,b)=>a.date.localeCompare(b.date));
 }
+function bkAll(y,h){
+  const r=bkRange(y,h);
+  return data.events.filter(e=>{if(isLeaveEv(e))return false;const d=dueOf(e);return d>=r[0]&&d<=r[1]&&d<TODAY_STR;});
+}
 function bkLog(key){return (data.backupLog||[]).find(x=>x.key===key)||null;}
 function bkCheckDue(){
   if(!isLeader())return;
-  const l=bkLast(),has=bkList(l.y,l.h).length>0,lg=bkLog(bkKey(l.y,l.h));
+  const l=bkLast(),has=bkAll(l.y,l.h).length>0,lg=bkLog(bkKey(l.y,l.h));
   const b=document.getElementById('backup-btn');if(b)b.classList.toggle('due',has&&!(lg&&lg.deleted));
 }
 function bkOptions(){
@@ -1643,30 +1647,30 @@ async function bkUnlock(){
 function closeBackup(){document.getElementById('backup-scrim').classList.remove('show');}
 function bkPick(v){const[a,b]=v.split('-');bkSel={y:+a,h:+b};renderBackup();}
 function renderBackup(){
-  const y=bkSel.y,h=bkSel.h,key=bkKey(y,h),list=bkList(y,h),lg=bkLog(key);
+  const y=bkSel.y,h=bkSel.h,key=bkKey(y,h),list=bkList(y,h),all=bkAll(y,h),lg=bkLog(key),other=all.length-list.length;
   const cnt={'FAT':0,'자체':0};list.forEach(e=>cnt[evKind(e).lbl]++);
   const opts=bkOptions().map(o=>`<option value="${o.y}-${o.h}" ${o.y===y&&o.h===h?'selected':''}>${bkName(o.y,o.h)}</option>`).join('');
   const dl=!!bkDone[key];
-  const stat=lg&&lg.deleted?`<div class="bk-note ok">${lg.deletedAt.slice(0,10)}에 서버에서 정리 완료 (${lg.count}건)</div>`
+  const stat=lg&&lg.deleted?`<div class="bk-note ok">${lg.deletedAt.slice(0,10)}에 서버에서 정리 완료 (${lg.deletedTotal||lg.count}건)</div>`
     :lg&&lg.savedAt?`<div class="bk-note">${lg.savedAt.slice(0,10)}에 엑셀 저장함 (${lg.count}건) · 아직 서버에는 남아 있어요</div>`:'';
   document.getElementById('backup-modal').innerHTML=`
     <div class="m-head"><div class="m-date">반기 백업 · 서버 정리</div></div>
     <div class="m-body">
       <div class="field-lbl">기간</div>
       <select class="m-sel" onchange="bkPick(this.value)">${opts}</select>
-      <div class="bk-count"><span>FAT(입회) <b>${cnt['FAT']}</b>건</span><span>자체(완성) <b>${cnt['자체']}</b>건</span></div>
+      <div class="bk-count"><span>FAT(입회) <b>${cnt['FAT']}</b>건</span><span>자체(완성) <b>${cnt['자체']}</b>건</span><span style="color:var(--ink-soft,#666);">그 외 일정 <b>${other}</b>건</span></div>
       ${stat}
       <div class="bk-steps">
-        <div>① 엑셀 저장 → 사내 공유폴더(팀 접근 권한 폴더)에 보관</div>
-        <div>② 파일이 열리는지 확인한 뒤 ‘서버에서 정리’</div>
+        <div>① 엑셀 저장 (FAT·자체만) → 사내 공유폴더(팀 접근 권한 폴더)에 보관</div>
+        <div>② 파일이 열리는지 확인한 뒤 ‘서버에서 정리’ (그 외 일정도 함께 삭제)</div>
         <div class="bk-ann"><span>공지 문구 만들기</span><button class="ghost" onclick="bkAnnounce('feature')">기능 추가 안내 (1주일)</button><button class="ghost" onclick="bkAnnounce('done')">데이터 정리 완료 (3일)</button></div>
-        <div class="bk-sub">종료일 기준으로 해당 반기에 끝난 FAT·자체 일정만 대상이고, 다른 일정·휴가는 건드리지 않아요.</div>
+        <div class="bk-sub">엑셀에는 FAT·자체만 저장되고, 서버에서는 해당 반기에 끝난 모든 일정이 삭제돼요. ‘그 외 일정’은 엑셀로 남지 않아요. 휴가는 연차 계산에 쓰여서 삭제하지 않아요.</div>
       </div>
     </div>
     <div class="m-foot"><div class="left"></div>
       <button class="ghost" onclick="closeBackup()">닫기</button>
       <button class="done-btn" ${list.length?'':'disabled'} onclick="bkExport()">① 엑셀 저장</button>
-      <button class="danger" ${dl&&list.length?'':'disabled'} onclick="bkPurge()">② 서버에서 정리</button></div>`;
+      <button class="danger" ${(dl||!list.length)&&all.length?'':'disabled'} onclick="bkPurge()">② 서버에서 정리</button></div>`;
 }
 function bkMonthImg(y,m,list){
   const W=1050,HEAD=64,DH=26,LH=24,BH=20,PAD=4,S=2;
@@ -1748,12 +1752,15 @@ async function bkExport(){
 }
 async function bkPurge(){
   if(!bkUnlocked)return;
-  const y=bkSel.y,h=bkSel.h,key=bkKey(y,h),list=bkList(y,h);
-  if(!bkDone[key]||!list.length)return;
-  if(!confirm(bkName(y,h)+' FAT·자체 일정 '+list.length+'건을 서버에서 삭제합니다.\n\n엑셀 파일을 사내 폴더에 저장하고 열어서 확인했나요?\n삭제하면 앱에서는 되돌릴 수 없어요.'))return;
-  const ids=new Set(list.map(e=>e.id));
+  const y=bkSel.y,h=bkSel.h,key=bkKey(y,h),list=bkList(y,h),all=bkAll(y,h);
+  if(!all.length)return;
+  if(list.length&&!bkDone[key])return;
+  if(!confirm(bkName(y,h)+' 일정 '+all.length+'건을 서버에서 삭제합니다.\n(FAT·자체 '+list.length+'건은 엑셀 저장분, 그 외 '+(all.length-list.length)+'건은 엑셀 없이 삭제)\n\n엑셀 파일을 사내 폴더에 저장하고 열어서 확인했나요?\n삭제하면 앱에서는 되돌릴 수 없어요.'))return;
+  const ids=new Set(all.map(e=>e.id));
   data.events=data.events.filter(e=>!ids.has(e.id));
-  const lg=bkLog(key);if(lg){lg.deleted=true;lg.deletedAt=new Date().toISOString();lg.count=list.length;}
+  data.backupLog=data.backupLog||[];
+  let lg=bkLog(key);if(!lg){lg={key,count:list.length};data.backupLog.push(lg);}
+  lg.deleted=true;lg.deletedAt=new Date().toISOString();lg.count=list.length;lg.deletedTotal=all.length;
   const ok=await save();
   if(!ok){alert('삭제 저장에 실패했어요. 새로고침 후 다시 확인해주세요.');return;}
   renderAll();bkCheckDue();renderBackup();
@@ -1761,7 +1768,7 @@ async function bkPurge(){
 function bkAnnounce(kind){
   let msg,days;
   if(kind==='feature'){days=7;
-    msg='[일정 백업 기능 추가 안내]\n모니터 등 사내 활용도가 높아지고 대외적으로도 알려짐에 따라, 보안 강화를 위해 일정 백업 기능을 추가하였습니다.\n\n반기(상반기·하반기)마다 FAT(입회)·자체(완성) 일정은 공유폴더에 엑셀로 백업된 뒤 서버(일정 앱)에서 삭제됩니다. 삭제된 지난 일정은 공유폴더 내 1. 성적서 > ★시험 일정 백업의 엑셀 파일로 조회하실 수 있습니다.\n\n※ 고객 개인정보, 계약·단가 등 금액 정보, 비밀번호는 일정에 입력하지 마세요.';
+    msg='[일정 백업 기능 추가 안내]\n모니터 등 사내 활용도가 높아지고 대외적으로도 알려짐에 따라, 보안 강화를 위해 일정 백업 기능을 추가하였습니다.\n\n반기(상반기·하반기)마다 지난 일정은 서버(일정 앱)에서 삭제됩니다. 이 중 FAT(입회)·자체(완성) 일정은 공유폴더에 엑셀로 백업되며, 공유폴더 내 1. 성적서 > ★시험 일정 백업의 엑셀 파일로 조회하실 수 있습니다.\n\n※ 고객 개인정보, 계약·단가 등 금액 정보, 비밀번호는 일정에 입력하지 마세요.';
   }else{days=3;const nm=bkName(bkSel.y,bkSel.h);
     msg='['+nm+' 데이터 정리 안내]\n'+nm+' 데이터는 공유폴더 내 1. 성적서 > ★시험 일정 백업에 저장되었습니다.\n\n지난 기록을 참조하시려면 해당 파일 조회 부탁드립니다.';}
   currentAnnouncement=Object.assign({},currentAnnouncement||{},{message:'@until:'+annAddDays(days)+'\n'+msg,active:true});
